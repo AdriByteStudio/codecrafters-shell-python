@@ -26,6 +26,14 @@ def parse_arguments(line):
             i += 1
             if i < len(line):
                 current.append(line[i])
+        elif char == "\\" and in_double_quote:
+            # Backslash inside double quotes - only escapes special chars
+            i += 1
+            if i < len(line) and line[i] in ('"', '\\', '$', '`'):
+                current.append(line[i])
+            elif i < len(line):
+                current.append('\\')
+                current.append(line[i])
         elif char == "'" and not in_double_quote:
             in_single_quote = not in_single_quote
         elif char == '"' and not in_single_quote:
