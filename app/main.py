@@ -13,18 +13,19 @@ def find_executable(name):
 
 
 def parse_arguments(line):
-    """Parse command line arguments, handling single quotes."""
+    """Parse command line arguments, handling single and double quotes."""
     args = []
     current = []
     in_single_quote = False
+    in_double_quote = False
     i = 0
     while i < len(line):
         char = line[i]
-        if char == "'" and not in_single_quote:
-            in_single_quote = True
-        elif char == "'" and in_single_quote:
-            in_single_quote = False
-        elif char == " " and not in_single_quote:
+        if char == "'" and not in_double_quote:
+            in_single_quote = not in_single_quote
+        elif char == '"' and not in_single_quote:
+            in_double_quote = not in_double_quote
+        elif char == " " and not in_single_quote and not in_double_quote:
             if current:
                 args.append("".join(current))
                 current = []
