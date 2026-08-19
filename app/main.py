@@ -30,7 +30,9 @@ def main():
             elif parts[0] == "cd":
                 if len(parts) > 1:
                     target = parts[1]
-                    if os.path.isdir(target):
+                    if target == "~":
+                        target = os.getenv("HOME", "")
+                    if target and os.path.isdir(target):
                         os.chdir(target)
                     else:
                         print(f"cd: {target}: No such file or directory")
