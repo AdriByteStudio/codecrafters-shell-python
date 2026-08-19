@@ -1,5 +1,15 @@
 import os
+import subprocess
 import sys
+
+
+def find_executable(name):
+    """Search PATH for an executable with the given name."""
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        path = os.path.join(directory, name)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 
 def main():
@@ -19,18 +29,17 @@ def main():
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type"):
                     print(f"{parts[1]} is a shell builtin")
                 elif len(parts) > 1:
-                    # Search PATH for executable
-                    found = False
-                    for directory in os.environ.get("PATH", "").split(os.pathsep):
-                        path = os.path.join(directory, parts[1])
-                        if os.path.isfile(path) and os.access(path, os.X_OK):
-                            print(f"{parts[1]} is {path}")
-                            found = True
-                            break
-                    if not found:
+                    executable = find_executable(parts[1])
+                    if executable:
+                        print(f"{parts[1]} is {executable}")
+                    else:
                         print(f"{parts[1]}: not found")
             else:
-                print(f"{command}: command not found")
+                executable = find_executable(parts[0])
+                if executable:
+                    subprocess.run(parts)
+                else:
+                    print(f"{parts[0]}: command not found")
         except EOFError:
             break
 
