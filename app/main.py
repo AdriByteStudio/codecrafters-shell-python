@@ -25,8 +25,10 @@ def main():
                 break
             elif parts[0] == "echo":
                 print(" ".join(parts[1:]))
+            elif parts[0] == "pwd":
+                print(os.getcwd())
             elif parts[0] == "type":
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd"):
                     print(f"{parts[1]} is a shell builtin")
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
