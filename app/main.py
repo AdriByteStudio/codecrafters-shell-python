@@ -27,8 +27,15 @@ def main():
                 print(" ".join(parts[1:]))
             elif parts[0] == "pwd":
                 print(os.getcwd())
+            elif parts[0] == "cd":
+                if len(parts) > 1:
+                    target = parts[1]
+                    if os.path.isdir(target):
+                        os.chdir(target)
+                    else:
+                        print(f"cd: {target}: No such file or directory")
             elif parts[0] == "type":
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd"):
                     print(f"{parts[1]} is a shell builtin")
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
