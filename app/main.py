@@ -12,13 +12,37 @@ def find_executable(name):
     return None
 
 
+def parse_arguments(line):
+    """Parse command line arguments, handling single quotes."""
+    args = []
+    current = []
+    in_single_quote = False
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if char == "'" and not in_single_quote:
+            in_single_quote = True
+        elif char == "'" and in_single_quote:
+            in_single_quote = False
+        elif char == " " and not in_single_quote:
+            if current:
+                args.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+        i += 1
+    if current:
+        args.append("".join(current))
+    return args
+
+
 def main():
     while True:
         try:
             sys.stdout.write("$ ")
             sys.stdout.flush()
             command = input()
-            parts = command.split()
+            parts = parse_arguments(command)
             if not parts:
                 continue
             if parts[0] == "exit":
