@@ -9,7 +9,11 @@ def main():
             command = input()
             if command == "exit":
                 break
-            print(f"{command}: command not found")
+            parts = command.split()
+            if parts and parts[0] == "echo":
+                print(" ".join(parts[1:]))
+            else:
+                print(f"{command}: command not found")
         except EOFError:
             break
 
