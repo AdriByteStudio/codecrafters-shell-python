@@ -7,6 +7,8 @@ def main():
             sys.stdout.write("$ ")
             sys.stdout.flush()
             command = input()
+            if command == "exit":
+                break
             print(f"{command}: command not found")
         except EOFError:
             break
