@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 # Builtin commands for tab completion
-BUILTINS = ["echo", "exit", "type", "pwd", "cd"]
+BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete"]
 
 
 def complete(text, state):
@@ -213,7 +213,7 @@ def main():
                         print(f"cd: {target}: No such file or directory")
             elif parts[0] == "type":
                 output = None
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete"):
                     output = f"{parts[1]} is a shell builtin"
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
