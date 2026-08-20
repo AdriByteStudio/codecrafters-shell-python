@@ -30,12 +30,17 @@ def complete(text, state):
                 word_being_completed = text
                 # Get the previous word (empty string if there's no preceding word)
                 prev_word = parts[-2] if len(parts) > 1 else ""
+                # Set COMP_LINE and COMP_POINT environment variables
+                comp_env = os.environ.copy()
+                comp_env["COMP_LINE"] = line_buffer
+                comp_env["COMP_POINT"] = str(len(line_buffer))
                 try:
                     result = subprocess.run(
                         [completer_path, cmd_name, word_being_completed, prev_word],
                         capture_output=True,
                         text=True,
-                        timeout=5
+                        timeout=5,
+                        env=comp_env
                     )
                     if result.returncode == 0 and result.stdout.strip():
                         # Each line of output is a completion candidate
