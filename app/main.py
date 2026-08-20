@@ -262,6 +262,10 @@ def main():
                             f.write(output + "\n")
                     else:
                         print(output)
+                elif len(parts) > 2 and parts[1] == "-r":
+                    cmd_name = parts[2]
+                    if cmd_name in COMPLETIONS:
+                        del COMPLETIONS[cmd_name]
                 elif len(parts) > 3 and parts[1] == "-C":
                     script_path = parts[2]
                     cmd_name = parts[3]
