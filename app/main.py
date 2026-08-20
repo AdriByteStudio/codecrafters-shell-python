@@ -21,6 +21,13 @@ COMPLETIONS = {}
 # Shell variables created via declare NAME=VALUE
 SHELL_VARIABLES = {}
 
+
+def resolve_variable(name):
+    """Return the value of a shell variable, falling back to the environment."""
+    if name in SHELL_VARIABLES:
+        return SHELL_VARIABLES[name]
+    return os.environ.get(name, "")
+
 # Background jobs tracking
 BACKGROUND_JOBS = {}  # job_number -> {"pid": int, "command": str, "status": str}
 
@@ -352,6 +359,28 @@ def parse_arguments(line):
             elif i < len(line):
                 current.append('\\')
                 current.append(line[i])
+        elif char == "$" and not in_single_quote:
+            # Parameter expansion: $NAME or ${NAME} (not inside single quotes)
+            j = i + 1
+            name = None
+            end = i
+            if j < len(line) and line[j] == "{":
+                k = line.find("}", j + 1)
+                if k != -1:
+                    name = line[j + 1 : k]
+                    end = k
+            else:
+                k = j
+                while k < len(line) and (line[k].isalnum() or line[k] == "_"):
+                    k += 1
+                if k > j:
+                    name = line[j:k]
+                    end = k - 1
+            if name is not None:
+                current.append(resolve_variable(name))
+                i = end
+            else:
+                current.append(char)
         elif char == "'" and not in_double_quote:
             in_single_quote = not in_single_quote
         elif char == '"' and not in_single_quote:
