@@ -330,7 +330,7 @@ def main():
                     cmd_name = parts[3]
                     COMPLETIONS[cmd_name] = script_path
             elif parts[0] == "jobs":
-                reap_background_jobs()
+                display_jobs()
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
