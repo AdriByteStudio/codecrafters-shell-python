@@ -1,6 +1,7 @@
 import os
 import pty
 import readline
+import re
 import select
 import subprocess
 import sys
@@ -113,6 +114,15 @@ def display_jobs():
 def is_builtin(cmd_name):
     """Check if a command is a shell builtin."""
     return cmd_name in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history", "declare")
+
+
+def is_valid_identifier(name):
+    """Check if a shell variable name is a valid identifier.
+
+    Must start with a letter or underscore; the rest may be letters,
+    digits, or underscores.
+    """
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name))
 
 
 def execute_builtin(cmd_parts, stdin_fd=None, stdout_fd=None, stderr_fd=None):
@@ -717,7 +727,10 @@ def main():
                     for arg in parts[1:]:
                         if "=" in arg and not arg.startswith("-"):
                             name, _, value = arg.partition("=")
-                            SHELL_VARIABLES[name] = value
+                            if is_valid_identifier(name):
+                                SHELL_VARIABLES[name] = value
+                            else:
+                                print(f"declare: `{arg}': not a valid identifier")
             else:
                 # Single command execution (not a pipeline)
                 executable = find_executable(parts[0])
