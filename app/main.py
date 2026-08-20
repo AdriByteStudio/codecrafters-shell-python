@@ -44,65 +44,7 @@ def find_executable(name):
     return None
 
 
-def get_completions(text):
-    """Get all matching completions for the given text."""
-    matches = [b for b in BUILTINS if b.startswith(text)]
-    for directory in os.environ.get("PATH", "").split(os.pathsep):
-        try:
-            for filename in os.listdir(directory):
-                if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
-                    if filename not in matches:
-                        matches.append(filename)
-        except (OSError, PermissionError):
-            continue
-    return sorted(matches)
 
-
-def read_line():
-    """Read a line from stdin, handling TAB completion manually."""
-    buffer = ""
-    tab_count = 0
-    while True:
-        char = sys.stdin.read(1)
-        if char == "" or char == "\n":
-            sys.stdout.write("\n")
-            sys.stdout.flush()
-            return buffer
-        elif char == "\x7f":  # Backspace
-            if buffer:
-                buffer = buffer[:-1]
-                sys.stdout.write("\b \b")
-                sys.stdout.flush()
-            tab_count = 0
-        elif char == "\t":  # TAB
-            matches = get_completions(buffer)
-            tab_count += 1
-            if len(matches) == 1:
-                # Unique match - complete it
-                completion = matches[0][len(buffer):]
-                buffer += completion + " "
-                sys.stdout.write(completion + " ")
-                sys.stdout.flush()
-                tab_count = 0
-            elif len(matches) > 1:
-                if tab_count == 1:
-                    # First TAB with multiple matches - ring bell
-                    sys.stdout.write("\x07")
-                    sys.stdout.flush()
-                elif tab_count >= 2:
-                    # Second TAB - display all matches
-                    sys.stdout.write("\n")
-                    sys.stdout.write("  ".join(matches) + "\n")
-                    sys.stdout.write(f"$ {buffer}")
-                    sys.stdout.flush()
-                    tab_count = 0
-            else:
-                tab_count = 0
-        else:
-            buffer += char
-            sys.stdout.write(char)
-            sys.stdout.flush()
-            tab_count = 0
 
 
 def parse_arguments(line):
@@ -144,11 +86,16 @@ def parse_arguments(line):
 
 
 def main():
+    # Set up tab completion
+    readline.set_completer(complete)
+    readline.parse_and_bind("tab: complete")
+    readline.set_completion_display_matches_hook(display_matches)
+
     while True:
         try:
             sys.stdout.write("$ ")
             sys.stdout.flush()
-            command = read_line()
+            command = input()
             parts = parse_arguments(command)
             if not parts:
                 continue
