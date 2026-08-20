@@ -8,9 +8,20 @@ BUILTINS = ["echo", "exit", "type", "pwd", "cd"]
 
 
 def complete(text, state):
-    """Tab completion function for builtin commands."""
+    """Tab completion function for builtin commands and PATH executables."""
     if state == 0:
-        complete.matches = [b for b in BUILTINS if b.startswith(text)]
+        # Start with builtin matches
+        matches = [b for b in BUILTINS if b.startswith(text)]
+        # Add executable matches from PATH
+        for directory in os.environ.get("PATH", "").split(os.pathsep):
+            try:
+                for filename in os.listdir(directory):
+                    if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
+                        if filename not in matches:
+                            matches.append(filename)
+            except (OSError, PermissionError):
+                continue
+        complete.matches = matches
     if state < len(complete.matches):
         return complete.matches[state] + " "
     return None
