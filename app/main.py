@@ -118,6 +118,8 @@ def main():
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
     readline.set_completion_display_matches_hook(display_matches)
+    # Remove / from completer delimiters so paths are completed as a whole word
+    readline.set_completer_delims(" \t\n")
 
     while True:
         try:
