@@ -89,13 +89,11 @@ def main():
     # Set up tab completion
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
-    readline.set_completion_display_matches_hook(display_matches)
     # Ensure a space is appended after single-match completion
     try:
         readline.set_completion_append_character(' ')
     except AttributeError:
         pass
-    readline.parse_and_bind("set completion-add-space on")
 
     while True:
         try:
