@@ -11,6 +11,10 @@ def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, and filenames."""
     if state == 0:
         matches = []
+        # Determine if we're in argument position (after a command + space)
+        line_buffer = readline.get_line_buffer()
+        in_argument_position = len(line_buffer.split()) > 1 or line_buffer.endswith(" ")
+
         # Add filename/directory matches (current directory or nested paths)
         if "/" in text:
             # Nested path: split at last "/" to get directory and prefix
@@ -33,19 +37,19 @@ def complete(text, state):
                         matches.append((filename, is_dir))
             except OSError:
                 pass
-        # Add builtin matches
-        for b in BUILTINS:
-            if b.startswith(text) and b not in [m[0] for m in matches]:
-                matches.append((b, False))
-        # Add executable matches from PATH
-        for directory in os.environ.get("PATH", "").split(os.pathsep):
-            try:
-                for filename in os.listdir(directory):
-                    if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
-                        if filename not in [m[0] for m in matches]:
-                            matches.append((filename, False))
-            except (OSError, PermissionError):
-                continue
+        # Only offer builtin/executable matches in command position
+        if not in_argument_position:
+            for b in BUILTINS:
+                if b.startswith(text) and b not in [m[0] for m in matches]:
+                    matches.append((b, False))
+            for directory in os.environ.get("PATH", "").split(os.pathsep):
+                try:
+                    for filename in os.listdir(directory):
+                        if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
+                            if filename not in [m[0] for m in matches]:
+                                matches.append((filename, False))
+                except (OSError, PermissionError):
+                    continue
         complete.matches = sorted(matches, key=lambda x: x[0])
     if state < len(complete.matches):
         match, is_dir = complete.matches[state]
