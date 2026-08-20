@@ -63,7 +63,14 @@ def complete(text, state):
 def display_matches(substitution, matches, longest_match_length):
     """Custom display function for multiple matches."""
     sys.stdout.write("\n")
-    sys.stdout.write("  ".join(matches) + "\n")
+    # Format each match: directories get trailing "/", files get nothing
+    formatted = []
+    for m in matches:
+        if os.path.isdir(m):
+            formatted.append(m + "/")
+        else:
+            formatted.append(m)
+    sys.stdout.write("  ".join(formatted) + "\n")
     sys.stdout.write(f"$ {readline.get_line_buffer()}")
     sys.stdout.flush()
 
