@@ -372,6 +372,7 @@ def main():
 
             # Record command in history
             HISTORY.append(command)
+            readline.add_history(command)
 
             # Check for background execution (&)
             background = False
