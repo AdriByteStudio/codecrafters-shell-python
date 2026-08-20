@@ -11,22 +11,18 @@ def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, and filenames."""
     if state == 0:
         matches = []
-        # Check if text appears after a space (argument position) — add filename matches
-        line_buffer = readline.get_line_buffer()
-        parts = line_buffer.split()
-        # If there are already tokens (command + args), or text is empty after space,
-        # offer filename completion for the current word
-        if len(parts) > 1 or line_buffer.endswith(" "):
-            try:
-                for filename in os.listdir("."):
-                    if filename.startswith(text):
-                        matches.append(filename)
-            except OSError:
-                pass
-        # Always offer builtin and executable matches (for command position)
+        # Add filename matches from current directory
+        try:
+            for filename in os.listdir("."):
+                if filename.startswith(text):
+                    matches.append(filename)
+        except OSError:
+            pass
+        # Add builtin matches
         for b in BUILTINS:
             if b.startswith(text) and b not in matches:
                 matches.append(b)
+        # Add executable matches from PATH
         for directory in os.environ.get("PATH", "").split(os.pathsep):
             try:
                 for filename in os.listdir(directory):
