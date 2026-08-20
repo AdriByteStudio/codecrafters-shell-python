@@ -434,49 +434,50 @@ def main():
                     else:
                         print("syntax error near unexpected token `|'")
                 else:
+                    # Single command execution (not a pipeline)
                     executable = find_executable(parts[0])
-                if executable:
-                    if background:
-                        # Run in background
-                        # Assign job number: recycle to 1 if table is empty, otherwise max + 1
-                        if BACKGROUND_JOBS:
-                            job_number = max(BACKGROUND_JOBS.keys()) + 1
-                        else:
-                            job_number = 1
-                        stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
-                        stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
-                        try:
-                            proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
-                            command_str = " ".join(parts) + " &"
-                            BACKGROUND_JOBS[job_number] = {
-                                "process": proc,
-                                "pid": proc.pid,
-                                "command": command_str,
-                                "status": "Running"
-                            }
-                            print(f"[{job_number}] {proc.pid}")
-                        except Exception as e:
-                            print(f"{parts[0]}: {e}")
-                            if stdout_f:
-                                stdout_f.close()
-                            if stderr_f:
-                                stderr_f.close()
-                    else:
-                        # Run in foreground
-                        if redirect_file or stderr_redirect_file:
+                    if executable:
+                        if background:
+                            # Run in background
+                            # Assign job number: recycle to 1 if table is empty, otherwise max + 1
+                            if BACKGROUND_JOBS:
+                                job_number = max(BACKGROUND_JOBS.keys()) + 1
+                            else:
+                                job_number = 1
                             stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
                             stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                             try:
-                                subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
-                            finally:
+                                proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
+                                command_str = " ".join(parts) + " &"
+                                BACKGROUND_JOBS[job_number] = {
+                                    "process": proc,
+                                    "pid": proc.pid,
+                                    "command": command_str,
+                                    "status": "Running"
+                                }
+                                print(f"[{job_number}] {proc.pid}")
+                            except Exception as e:
+                                print(f"{parts[0]}: {e}")
                                 if stdout_f:
                                     stdout_f.close()
                                 if stderr_f:
                                     stderr_f.close()
                         else:
-                            subprocess.run(parts)
-                else:
-                    print(f"{parts[0]}: command not found")
+                            # Run in foreground
+                            if redirect_file or stderr_redirect_file:
+                                stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
+                                stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
+                                try:
+                                    subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
+                                finally:
+                                    if stdout_f:
+                                        stdout_f.close()
+                                    if stderr_f:
+                                        stderr_f.close()
+                            else:
+                                subprocess.run(parts)
+                    else:
+                        print(f"{parts[0]}: command not found")
         except EOFError:
             break
 
