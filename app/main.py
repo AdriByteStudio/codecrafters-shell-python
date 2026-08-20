@@ -11,13 +11,25 @@ def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, and filenames."""
     if state == 0:
         matches = []
-        # Add filename matches from current directory
-        try:
-            for filename in os.listdir("."):
-                if filename.startswith(text):
-                    matches.append(filename)
-        except OSError:
-            pass
+        # Add filename matches (current directory or nested paths)
+        if "/" in text:
+            # Nested path: split at last "/" to get directory and prefix
+            last_slash = text.rfind("/")
+            dir_part = text[:last_slash + 1]  # includes the "/"
+            prefix = text[last_slash + 1:]
+            try:
+                for entry in os.listdir(dir_part):
+                    if entry.startswith(prefix):
+                        matches.append(dir_part + entry)
+            except OSError:
+                pass
+        else:
+            try:
+                for filename in os.listdir("."):
+                    if filename.startswith(text):
+                        matches.append(filename)
+            except OSError:
+                pass
         # Add builtin matches
         for b in BUILTINS:
             if b.startswith(text) and b not in matches:
