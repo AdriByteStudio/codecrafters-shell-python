@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 # Builtin commands for tab completion
-BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history"]
+BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history", "declare"]
 
 # Command history
 HISTORY = []
@@ -109,7 +109,7 @@ def display_jobs():
 
 def is_builtin(cmd_name):
     """Check if a command is a shell builtin."""
-    return cmd_name in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs")
+    return cmd_name in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history", "declare")
 
 
 def execute_builtin(cmd_parts, stdin_fd=None, stdout_fd=None, stderr_fd=None):
@@ -146,7 +146,7 @@ def execute_builtin(cmd_parts, stdin_fd=None, stdout_fd=None, stderr_fd=None):
             output = os.getcwd()
             print(output)
         elif cmd_name == "type":
-            if len(cmd_parts) > 1 and cmd_parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
+            if len(cmd_parts) > 1 and cmd_parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history", "declare"):
                 output = f"{cmd_parts[1]} is a shell builtin"
                 print(output)
             elif len(cmd_parts) > 1:
@@ -681,7 +681,7 @@ def main():
                 display_jobs()
             elif parts[0] == "type":
                 output = None
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history", "declare"):
                     output = f"{parts[1]} is a shell builtin"
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
@@ -695,6 +695,9 @@ def main():
                             f.write(output + "\n")
                     else:
                         print(output)
+            elif parts[0] == "declare":
+                # Registered as a builtin; variable behavior comes in later stages
+                pass
             else:
                 # Single command execution (not a pipeline)
                 executable = find_executable(parts[0])
