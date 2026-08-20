@@ -88,6 +88,9 @@ def main():
                         f.write(output + "\n")
                 else:
                     print(output)
+                # Create stderr redirect file even if empty (echo doesn't produce stderr)
+                if stderr_redirect_file:
+                    open(stderr_redirect_file, "w").close()
             elif parts[0] == "pwd":
                 output = os.getcwd()
                 if redirect_file:
@@ -95,6 +98,8 @@ def main():
                         f.write(output + "\n")
                 else:
                     print(output)
+                if stderr_redirect_file:
+                    open(stderr_redirect_file, "w").close()
             elif parts[0] == "cd":
                 if len(parts) > 1:
                     target = parts[1]
