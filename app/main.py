@@ -415,95 +415,89 @@ def main():
             if parts[0] == "exit":
                 break
             elif "|" in parts:
-                # Pipeline handling (must be checked before builtins)
-                pipe_idx = parts.index("|")
-                left_parts = parts[:pipe_idx]
-                right_parts = parts[pipe_idx + 1:]
-
-                if left_parts and right_parts:
-                    read_fd, write_fd = os.pipe()
-
-                    left_is_builtin = is_builtin(left_parts[0])
-                    right_is_builtin = is_builtin(right_parts[0])
-
-                    if left_is_builtin and right_is_builtin:
-                        execute_builtin(left_parts, stdout_fd=write_fd)
-                        os.close(write_fd)
-                        execute_builtin(right_parts, stdin_fd=read_fd)
-                        os.close(read_fd)
-
-                    elif left_is_builtin:
-                        execute_builtin(left_parts, stdout_fd=write_fd)
-                        os.close(write_fd)
-                        right_proc = subprocess.Popen(
-                            right_parts,
-                            stdin=read_fd,
-                            stdout=subprocess.PIPE if redirect_file else None,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
-                        os.close(read_fd)
-
-                        if redirect_file:
-                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
-                                stdout_f.write(stdout_data.decode())
-                        else:
-                            if right_proc.stdout:
-                                sys.stdout.buffer.write(right_proc.stdout.read())
-                                sys.stdout.buffer.flush()
-
-                        if stderr_redirect_file:
-                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
-                                stderr_f.write(stderr_data.decode())
-
-                        right_proc.wait()
-
-                    elif right_is_builtin:
-                        left_proc = subprocess.Popen(
-                            left_parts,
-                            stdout=write_fd,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
-                        os.close(write_fd)
-                        execute_builtin(right_parts, stdin_fd=read_fd)
-                        os.close(read_fd)
-                        left_proc.wait()
-
+                # Pipeline handling - supports N commands in a pipeline
+                # Split by | to get all commands
+                commands = []
+                current = []
+                for part in parts:
+                    if part == "|":
+                        if current:
+                            commands.append(current)
+                        current = []
                     else:
-                        left_proc = subprocess.Popen(
-                            left_parts,
-                            stdout=write_fd,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
+                        current.append(part)
+                if current:
+                    commands.append(current)
+
+                if len(commands) < 2:
+                    print("syntax error near unexpected token `|'")
+                else:
+                    # Create pipes for each pair of adjacent commands
+                    # For N commands, we need N-1 pipes
+                    pipes = []
+                    for i in range(len(commands) - 1):
+                        pipes.append(os.pipe())
+
+                    # Track processes for cleanup
+                    procs = []
+
+                    for i, cmd_parts in enumerate(commands):
+                        cmd_is_builtin = is_builtin(cmd_parts[0])
+
+                        # Determine stdin fd
+                        if i == 0:
+                            # First command: stdin from terminal (default)
+                            stdin_fd = None
+                        else:
+                            # Not first: stdin from previous pipe's read end
+                            stdin_fd = pipes[i - 1][0]
+
+                        # Determine stdout fd
+                        if i == len(commands) - 1:
+                            # Last command: stdout to terminal or file redirection
+                            stdout_fd = None
+                        else:
+                            # Not last: stdout to current pipe's write end
+                            stdout_fd = pipes[i][1]
+
+                        if cmd_is_builtin:
+                            # Execute builtin with fd redirection
+                            execute_builtin(cmd_parts, stdin_fd=stdin_fd, stdout_fd=stdout_fd)
+                        else:
+                            # Execute external command
+                            proc = subprocess.Popen(
+                                cmd_parts,
+                                stdin=stdin_fd if stdin_fd is not None else None,
+                                stdout=stdout_fd if stdout_fd is not None else subprocess.PIPE,
+                                stderr=subprocess.PIPE if stderr_redirect_file else None
+                            )
+                            procs.append(proc)
+
+                    # Close all pipe fds in parent process
+                    for read_fd, write_fd in pipes:
+                        os.close(read_fd)
                         os.close(write_fd)
 
-                        right_proc = subprocess.Popen(
-                            right_parts,
-                            stdin=read_fd,
-                            stdout=subprocess.PIPE if redirect_file else None,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
-                        os.close(read_fd)
-
-                        if redirect_file:
-                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
-                                stdout_f.write(stdout_data.decode())
-                        else:
-                            if right_proc.stdout:
-                                sys.stdout.buffer.write(right_proc.stdout.read())
+                    # Collect output from the last command if it's external
+                    if procs:
+                        last_proc = procs[-1]
+                        if last_proc.stdout:
+                            if redirect_file:
+                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                    stdout_data = last_proc.stdout.read()
+                                    stdout_f.write(stdout_data.decode())
+                            else:
+                                sys.stdout.buffer.write(last_proc.stdout.read())
                                 sys.stdout.buffer.flush()
 
                         if stderr_redirect_file:
                             with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                stderr_data = last_proc.stderr.read() if last_proc.stderr else b""
                                 stderr_f.write(stderr_data.decode())
 
-                        right_proc.wait()
-                        left_proc.wait()
-                else:
-                    print("syntax error near unexpected token `|'")
+                    # Wait for all external processes
+                    for proc in procs:
+                        proc.wait()
             elif parts[0] == "echo":
                 output = " ".join(parts[1:])
                 if redirect_file:
