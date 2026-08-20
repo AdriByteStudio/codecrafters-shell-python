@@ -17,6 +17,9 @@ HISTORY_SYNCED = 0
 # Store completion specifications: command_name -> script_path
 COMPLETIONS = {}
 
+# Shell variables created via declare NAME=VALUE
+SHELL_VARIABLES = {}
+
 # Background jobs tracking
 BACKGROUND_JOBS = {}  # job_number -> {"pid": int, "command": str, "status": str}
 
@@ -696,8 +699,25 @@ def main():
                     else:
                         print(output)
             elif parts[0] == "declare":
-                # Registered as a builtin; variable behavior comes in later stages
-                pass
+                if len(parts) > 1 and parts[1] == "-p":
+                    lines = []
+                    for name in parts[2:]:
+                        if name in SHELL_VARIABLES:
+                            lines.append(f'declare -- {name}="{SHELL_VARIABLES[name]}"')
+                        else:
+                            lines.append(f"declare: {name}: not found")
+                    output = "\n".join(lines)
+                    if redirect_file:
+                        with open(redirect_file, "a" if append_mode else "w") as f:
+                            f.write(output + "\n" if output else "")
+                    elif output:
+                        print(output)
+                else:
+                    # Variable assignments: declare NAME=VALUE
+                    for arg in parts[1:]:
+                        if "=" in arg and not arg.startswith("-"):
+                            name, _, value = arg.partition("=")
+                            SHELL_VARIABLES[name] = value
             else:
                 # Single command execution (not a pipeline)
                 executable = find_executable(parts[0])
