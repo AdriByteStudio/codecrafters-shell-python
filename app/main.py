@@ -62,8 +62,21 @@ def main():
 
             # Check for output redirection
             redirect_file = None
+            append_mode = False
             stderr_redirect_file = None
-            if ">" in parts:
+            if ">>" in parts:
+                idx = parts.index(">>")
+                if idx + 1 < len(parts):
+                    redirect_file = parts[idx + 1]
+                    append_mode = True
+                    parts = parts[:idx]
+            elif "1>>" in parts:
+                idx = parts.index("1>>")
+                if idx + 1 < len(parts):
+                    redirect_file = parts[idx + 1]
+                    append_mode = True
+                    parts = parts[:idx]
+            elif ">" in parts:
                 idx = parts.index(">")
                 if idx + 1 < len(parts):
                     redirect_file = parts[idx + 1]
@@ -84,7 +97,7 @@ def main():
             elif parts[0] == "echo":
                 output = " ".join(parts[1:])
                 if redirect_file:
-                    with open(redirect_file, "w") as f:
+                    with open(redirect_file, "a" if append_mode else "w") as f:
                         f.write(output + "\n")
                 else:
                     print(output)
@@ -94,7 +107,7 @@ def main():
             elif parts[0] == "pwd":
                 output = os.getcwd()
                 if redirect_file:
-                    with open(redirect_file, "w") as f:
+                    with open(redirect_file, "a" if append_mode else "w") as f:
                         f.write(output + "\n")
                 else:
                     print(output)
@@ -121,7 +134,7 @@ def main():
                         output = f"{parts[1]}: not found"
                 if output:
                     if redirect_file:
-                        with open(redirect_file, "w") as f:
+                        with open(redirect_file, "a" if append_mode else "w") as f:
                             f.write(output + "\n")
                     else:
                         print(output)
@@ -129,7 +142,7 @@ def main():
                 executable = find_executable(parts[0])
                 if executable:
                     if redirect_file or stderr_redirect_file:
-                        stdout_f = open(redirect_file, "w") if redirect_file else None
+                        stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
                         stderr_f = open(stderr_redirect_file, "w") if stderr_redirect_file else None
                         try:
                             subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
