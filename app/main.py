@@ -443,34 +443,44 @@ def main():
 
                     for i, cmd_parts in enumerate(commands):
                         cmd_is_builtin = is_builtin(cmd_parts[0])
-
-                        # Determine stdin fd
-                        if i == 0:
-                            # First command: stdin from terminal (default)
-                            stdin_fd = None
-                        else:
-                            # Not first: stdin from previous pipe's read end
-                            stdin_fd = pipes[i - 1][0]
-
-                        # Determine stdout fd
-                        if i == len(commands) - 1:
-                            # Last command: stdout to terminal or file redirection
-                            stdout_fd = None
-                        else:
-                            # Not last: stdout to current pipe's write end
-                            stdout_fd = pipes[i][1]
+                        is_last = (i == len(commands) - 1)
+                        is_first = (i == 0)
 
                         if cmd_is_builtin:
-                            # Execute builtin with fd redirection
+                            # Determine stdin fd for builtin
+                            if is_first:
+                                stdin_fd = None
+                            else:
+                                stdin_fd = pipes[i - 1][0]
+
+                            # Determine stdout fd for builtin
+                            if is_last:
+                                stdout_fd = None
+                            else:
+                                stdout_fd = pipes[i][1]
+
                             execute_builtin(cmd_parts, stdin_fd=stdin_fd, stdout_fd=stdout_fd)
                         else:
-                            # Execute external command
-                            proc = subprocess.Popen(
-                                cmd_parts,
-                                stdin=stdin_fd if stdin_fd is not None else None,
-                                stdout=stdout_fd if stdout_fd is not None else subprocess.PIPE,
-                                stderr=subprocess.PIPE if stderr_redirect_file else None
-                            )
+                            # Build Popen kwargs
+                            popen_kwargs = {}
+
+                            # stdin
+                            if not is_first:
+                                popen_kwargs["stdin"] = pipes[i - 1][0]
+
+                            # stdout
+                            if is_last:
+                                # Last command: capture output to display later
+                                popen_kwargs["stdout"] = subprocess.PIPE
+                            else:
+                                # Not last: stdout goes directly to pipe write end
+                                popen_kwargs["stdout"] = pipes[i][1]
+
+                            # stderr
+                            if stderr_redirect_file:
+                                popen_kwargs["stderr"] = subprocess.PIPE
+
+                            proc = subprocess.Popen(cmd_parts, **popen_kwargs)
                             procs.append(proc)
 
                     # Close all pipe fds in parent process
@@ -484,10 +494,17 @@ def main():
                         if last_proc.stdout:
                             if redirect_file:
                                 with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                    stdout_data = last_proc.stdout.read()
-                                    stdout_f.write(stdout_data.decode())
+                                    while True:
+                                        chunk = last_proc.stdout.read(4096)
+                                        if not chunk:
+                                            break
+                                        stdout_f.write(chunk.decode())
                             else:
-                                sys.stdout.buffer.write(last_proc.stdout.read())
+                                while True:
+                                    chunk = last_proc.stdout.read(4096)
+                                    if not chunk:
+                                        break
+                                    sys.stdout.buffer.write(chunk)
                                 sys.stdout.buffer.flush()
 
                         if stderr_redirect_file:
