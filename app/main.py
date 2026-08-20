@@ -628,7 +628,7 @@ def main():
                 display_jobs()
             elif parts[0] == "type":
                 output = None
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history"):
                     output = f"{parts[1]} is a shell builtin"
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
