@@ -359,6 +359,7 @@ def main():
     readline.set_auto_history(False)
     readline.parse_and_bind("\\e[A: previous-history")
     readline.parse_and_bind("\\e[B: next-history")
+    readline.parse_and_bind("\\\\: self-insert")
     readline.set_completion_display_matches_hook(display_matches)
     # Remove / from completer delimiters so paths are completed as a whole word
     readline.set_completer_delims(" \t\n")
@@ -366,9 +367,7 @@ def main():
     while True:
         try:
             reap_background_jobs()
-            sys.stdout.write("$ ")
-            sys.stdout.flush()
-            command = input()
+            command = input("$ ")
             parts = parse_arguments(command)
             if not parts:
                 continue
