@@ -366,8 +366,21 @@ def main():
     readline.parse_and_bind("\\e[B: next-history")
     readline.parse_and_bind("\\\\: self-insert")
     readline.set_completion_display_matches_hook(display_matches)
-    # Remove / from completer delimiters so paths are completed as a whole word
+    # Remove / from completer delims so paths are completed as a whole word
     readline.set_completer_delims(" \t\n")
+
+    # Load history from HISTFILE on startup
+    histfile = os.environ.get("HISTFILE")
+    if histfile:
+        try:
+            with open(histfile) as f:
+                for line in f:
+                    line = line.rstrip("\n")
+                    if line:
+                        HISTORY.append(line)
+                        readline.add_history(line)
+        except OSError:
+            pass
 
     while True:
         try:
