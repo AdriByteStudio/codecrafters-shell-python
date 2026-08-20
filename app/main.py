@@ -11,7 +11,6 @@ COMPLETIONS = {}
 
 # Background jobs tracking
 BACKGROUND_JOBS = {}  # job_number -> {"pid": int, "command": str, "status": str}
-JOB_COUNTER = 0
 
 
 def reap_background_jobs():
@@ -392,9 +391,11 @@ def main():
                 if executable:
                     if background:
                         # Run in background
-                        global JOB_COUNTER
-                        JOB_COUNTER += 1
-                        job_number = JOB_COUNTER
+                        # Assign job number: recycle to 1 if table is empty, otherwise max + 1
+                        if BACKGROUND_JOBS:
+                            job_number = max(BACKGROUND_JOBS.keys()) + 1
+                        else:
+                            job_number = 1
                         stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
                         stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                         try:
