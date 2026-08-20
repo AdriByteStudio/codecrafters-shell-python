@@ -6,6 +6,9 @@ import sys
 # Builtin commands for tab completion
 BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete"]
 
+# Store completion specifications: command_name -> script_path
+COMPLETIONS = {}
+
 
 def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, and filenames."""
@@ -214,12 +217,20 @@ def main():
             elif parts[0] == "complete":
                 if len(parts) > 2 and parts[1] == "-p":
                     cmd_name = parts[2]
-                    output = f"complete: {cmd_name}: no completion specification"
+                    if cmd_name in COMPLETIONS:
+                        script_path = COMPLETIONS[cmd_name]
+                        output = f"complete -C '{script_path}' {cmd_name}"
+                    else:
+                        output = f"complete: {cmd_name}: no completion specification"
                     if redirect_file:
                         with open(redirect_file, "a" if append_mode else "w") as f:
                             f.write(output + "\n")
                     else:
                         print(output)
+                elif len(parts) > 3 and parts[1] == "-C":
+                    script_path = parts[2]
+                    cmd_name = parts[3]
+                    COMPLETIONS[cmd_name] = script_path
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete"):
