@@ -90,6 +90,11 @@ def main():
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
     readline.set_completion_display_matches_hook(display_matches)
+    # Append space after single-match completion (GNU readline only, not libedit on macOS)
+    try:
+        readline.set_completion_append_character(' ')
+    except AttributeError:
+        pass
 
     while True:
         try:
