@@ -1,6 +1,19 @@
 import os
+import readline
 import subprocess
 import sys
+
+# Builtin commands for tab completion
+BUILTINS = ["echo", "exit", "type", "pwd", "cd"]
+
+
+def complete(text, state):
+    """Tab completion function for builtin commands."""
+    if state == 0:
+        complete.matches = [b for b in BUILTINS if b.startswith(text)]
+    if state < len(complete.matches):
+        return complete.matches[state] + " "
+    return None
 
 
 def find_executable(name):
@@ -51,6 +64,10 @@ def parse_arguments(line):
 
 
 def main():
+    # Set up tab completion
+    readline.set_completer(complete)
+    readline.parse_and_bind("tab: complete")
+
     while True:
         try:
             sys.stdout.write("$ ")
