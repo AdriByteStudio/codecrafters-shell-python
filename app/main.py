@@ -563,8 +563,10 @@ def main():
                     for proc in procs:
                         proc.wait()
             elif parts[0] == "history":
+                n = int(parts[1]) if len(parts) > 1 else None
+                entries = HISTORY[-n:] if n else HISTORY
                 output_lines = []
-                for idx, cmd in enumerate(HISTORY, 1):
+                for idx, cmd in enumerate(entries, len(HISTORY) - len(entries) + 1):
                     output_lines.append(f"    {idx}  {cmd}")
                 output = "\n".join(output_lines)
                 if redirect_file:
