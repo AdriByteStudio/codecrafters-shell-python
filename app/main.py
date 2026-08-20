@@ -59,12 +59,36 @@ def main():
             parts = parse_arguments(command)
             if not parts:
                 continue
+
+            # Check for output redirection
+            redirect_file = None
+            if ">" in parts:
+                idx = parts.index(">")
+                if idx + 1 < len(parts):
+                    redirect_file = parts[idx + 1]
+                    parts = parts[:idx]
+            elif "1>" in parts:
+                idx = parts.index("1>")
+                if idx + 1 < len(parts):
+                    redirect_file = parts[idx + 1]
+                    parts = parts[:idx]
+
             if parts[0] == "exit":
                 break
             elif parts[0] == "echo":
-                print(" ".join(parts[1:]))
+                output = " ".join(parts[1:])
+                if redirect_file:
+                    with open(redirect_file, "w") as f:
+                        f.write(output + "\n")
+                else:
+                    print(output)
             elif parts[0] == "pwd":
-                print(os.getcwd())
+                output = os.getcwd()
+                if redirect_file:
+                    with open(redirect_file, "w") as f:
+                        f.write(output + "\n")
+                else:
+                    print(output)
             elif parts[0] == "cd":
                 if len(parts) > 1:
                     target = parts[1]
@@ -75,18 +99,29 @@ def main():
                     else:
                         print(f"cd: {target}: No such file or directory")
             elif parts[0] == "type":
+                output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd"):
-                    print(f"{parts[1]} is a shell builtin")
+                    output = f"{parts[1]} is a shell builtin"
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
                     if executable:
-                        print(f"{parts[1]} is {executable}")
+                        output = f"{parts[1]} is {executable}"
                     else:
-                        print(f"{parts[1]}: not found")
+                        output = f"{parts[1]}: not found"
+                if output:
+                    if redirect_file:
+                        with open(redirect_file, "w") as f:
+                            f.write(output + "\n")
+                    else:
+                        print(output)
             else:
                 executable = find_executable(parts[0])
                 if executable:
-                    subprocess.run(parts)
+                    if redirect_file:
+                        with open(redirect_file, "w") as f:
+                            subprocess.run(parts, stdout=f)
+                    else:
+                        subprocess.run(parts)
                 else:
                     print(f"{parts[0]}: command not found")
         except EOFError:
