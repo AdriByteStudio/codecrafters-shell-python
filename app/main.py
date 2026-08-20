@@ -99,6 +99,101 @@ def display_jobs():
         del BACKGROUND_JOBS[job_number]
 
 
+def is_builtin(cmd_name):
+    """Check if a command is a shell builtin."""
+    return cmd_name in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs")
+
+
+def execute_builtin(cmd_parts, stdin_fd=None, stdout_fd=None, stderr_fd=None):
+    """Execute a builtin command with optional file descriptor redirection."""
+    # Save original file descriptors
+    old_stdin = None
+    old_stdout = None
+    old_stderr = None
+
+    try:
+        # Redirect stdin if needed
+        if stdin_fd is not None:
+            old_stdin = os.dup(0)
+            os.dup2(stdin_fd, 0)
+
+        # Redirect stdout if needed
+        if stdout_fd is not None:
+            old_stdout = os.dup(1)
+            os.dup2(stdout_fd, 1)
+
+        # Redirect stderr if needed
+        if stderr_fd is not None:
+            old_stderr = os.dup(2)
+            os.dup2(stderr_fd, 2)
+
+        # Execute the builtin command
+        cmd_name = cmd_parts[0]
+        output = None
+
+        if cmd_name == "echo":
+            output = " ".join(cmd_parts[1:])
+            print(output)
+        elif cmd_name == "pwd":
+            output = os.getcwd()
+            print(output)
+        elif cmd_name == "type":
+            if len(cmd_parts) > 1 and cmd_parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
+                output = f"{cmd_parts[1]} is a shell builtin"
+                print(output)
+            elif len(cmd_parts) > 1:
+                executable = find_executable(cmd_parts[1])
+                if executable:
+                    output = f"{cmd_parts[1]} is {executable}"
+                    print(output)
+                else:
+                    output = f"{cmd_parts[1]}: not found"
+                    print(output)
+        elif cmd_name == "cd":
+            if len(cmd_parts) > 1:
+                target = cmd_parts[1]
+                if target == "~":
+                    target = os.getenv("HOME", "")
+                if target and os.path.isdir(target):
+                    os.chdir(target)
+                else:
+                    print(f"cd: {target}: No such file or directory")
+        elif cmd_name == "complete":
+            if len(cmd_parts) > 2 and cmd_parts[1] == "-p":
+                cmd_name_arg = cmd_parts[2]
+                if cmd_name_arg in COMPLETIONS:
+                    script_path = COMPLETIONS[cmd_name_arg]
+                    output = f"complete -C '{script_path}' {cmd_name_arg}"
+                else:
+                    output = f"complete: {cmd_name_arg}: no completion specification"
+                print(output)
+            elif len(cmd_parts) > 2 and cmd_parts[1] == "-r":
+                cmd_name_arg = cmd_parts[2]
+                if cmd_name_arg in COMPLETIONS:
+                    del COMPLETIONS[cmd_name_arg]
+            elif len(cmd_parts) > 3 and cmd_parts[1] == "-C":
+                script_path = cmd_parts[2]
+                cmd_name_arg = cmd_parts[3]
+                COMPLETIONS[cmd_name_arg] = script_path
+        elif cmd_name == "jobs":
+            display_jobs()
+        elif cmd_name == "exit":
+            pass  # Should not be called in pipeline context
+
+        return output
+    finally:
+        # Restore original file descriptors
+        if old_stdin is not None:
+            os.dup2(old_stdin, 0)
+            os.close(old_stdin)
+        if old_stdout is not None:
+            os.dup2(old_stdout, 1)
+            os.close(old_stdout)
+        if old_stderr is not None:
+            os.dup2(old_stderr, 2)
+            os.close(old_stderr)
+
+
 def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, filenames, and registered completers."""
     if state == 0:
@@ -395,42 +490,108 @@ def main():
 
                     if left_parts and right_parts:
                         # Create a pipe
-                        # Run left command with stdout connected to pipe
-                        # Run right command with stdin connected to pipe
-                        left_proc = subprocess.Popen(
-                            left_parts,
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
-                        right_proc = subprocess.Popen(
-                            right_parts,
-                            stdin=left_proc.stdout,
-                            stdout=subprocess.PIPE if redirect_file else None,
-                            stderr=subprocess.PIPE if stderr_redirect_file else None
-                        )
-                        # Allow left_proc to receive SIGPIPE if right_proc closes stdin
-                        if left_proc.stdout:
-                            left_proc.stdout.close()
+                        read_fd, write_fd = os.pipe()
 
-                        # Handle output redirection for the right command
-                        if redirect_file:
-                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
-                                stdout_f.write(stdout_data.decode())
+                        left_is_builtin = is_builtin(left_parts[0])
+                        right_is_builtin = is_builtin(right_parts[0])
+
+                        if left_is_builtin and right_is_builtin:
+                            # Both are builtins - handle with file descriptor redirection
+                            # Execute left builtin with stdout connected to pipe
+                            execute_builtin(left_parts, stdout_fd=write_fd)
+                            os.close(write_fd)
+
+                            # Execute right builtin with stdin connected to pipe
+                            execute_builtin(right_parts, stdin_fd=read_fd)
+                            os.close(read_fd)
+
+                        elif left_is_builtin:
+                            # Left is builtin, right is external
+                            # Execute left builtin with stdout connected to pipe
+                            execute_builtin(left_parts, stdout_fd=write_fd)
+                            os.close(write_fd)
+
+                            # Run right command with stdin connected to pipe
+                            right_proc = subprocess.Popen(
+                                right_parts,
+                                stdin=read_fd,
+                                stdout=subprocess.PIPE if redirect_file else None,
+                                stderr=subprocess.PIPE if stderr_redirect_file else None
+                            )
+                            os.close(read_fd)
+
+                            # Handle output redirection for the right command
+                            if redirect_file:
+                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                    stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
+                                    stdout_f.write(stdout_data.decode())
+                            else:
+                                # Let the right command's stdout go to the terminal
+                                if right_proc.stdout:
+                                    sys.stdout.buffer.write(right_proc.stdout.read())
+                                    sys.stdout.buffer.flush()
+
+                            # Handle stderr redirection
+                            if stderr_redirect_file:
+                                with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                                    stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                    stderr_f.write(stderr_data.decode())
+
+                            right_proc.wait()
+
+                        elif right_is_builtin:
+                            # Left is external, right is builtin
+                            # Run left command with stdout connected to pipe
+                            left_proc = subprocess.Popen(
+                                left_parts,
+                                stdout=write_fd,
+                                stderr=subprocess.PIPE if stderr_redirect_file else None
+                            )
+                            os.close(write_fd)
+
+                            # Execute right builtin with stdin connected to pipe
+                            execute_builtin(right_parts, stdin_fd=read_fd)
+                            os.close(read_fd)
+
+                            # Wait for left process to complete
+                            left_proc.wait()
+
                         else:
-                            # Let the right command's stdout go to the terminal
-                            if right_proc.stdout:
-                                sys.stdout.buffer.write(right_proc.stdout.read())
-                                sys.stdout.buffer.flush()
+                            # Both are external commands
+                            left_proc = subprocess.Popen(
+                                left_parts,
+                                stdout=write_fd,
+                                stderr=subprocess.PIPE if stderr_redirect_file else None
+                            )
+                            os.close(write_fd)
 
-                        # Handle stderr redirection
-                        if stderr_redirect_file:
-                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
-                                stderr_f.write(stderr_data.decode())
+                            right_proc = subprocess.Popen(
+                                right_parts,
+                                stdin=read_fd,
+                                stdout=subprocess.PIPE if redirect_file else None,
+                                stderr=subprocess.PIPE if stderr_redirect_file else None
+                            )
+                            os.close(read_fd)
 
-                        right_proc.wait()
-                        left_proc.wait()
+                            # Handle output redirection for the right command
+                            if redirect_file:
+                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                    stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
+                                    stdout_f.write(stdout_data.decode())
+                            else:
+                                # Let the right command's stdout go to the terminal
+                                if right_proc.stdout:
+                                    sys.stdout.buffer.write(right_proc.stdout.read())
+                                    sys.stdout.buffer.flush()
+
+                            # Handle stderr redirection
+                            if stderr_redirect_file:
+                                with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                                    stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                    stderr_f.write(stderr_data.decode())
+
+                            right_proc.wait()
+                            left_proc.wait()
                     else:
                         print("syntax error near unexpected token `|'")
                 else:
