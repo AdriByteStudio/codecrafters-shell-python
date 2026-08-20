@@ -356,6 +356,12 @@ def main():
     # Set up tab completion
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
+    readline.parse_and_bind("set enable-keypad on")
+    readline.parse_and_bind("set input-meta on")
+    readline.parse_and_bind("set output-meta on")
+    readline.set_auto_history(False)
+    readline.parse_and_bind("\\e[A: previous-history")
+    readline.parse_and_bind("\\e[B: next-history")
     readline.set_completion_display_matches_hook(display_matches)
     # Remove / from completer delimiters so paths are completed as a whole word
     readline.set_completer_delims(" \t\n")
