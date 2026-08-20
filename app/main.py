@@ -285,12 +285,25 @@ def main():
             elif parts[0] == "jobs":
                 if BACKGROUND_JOBS:
                     sorted_jobs = sorted(BACKGROUND_JOBS.keys())
+                    
+                    # First pass: check for completed jobs and update their status
+                    for job_number in sorted_jobs:
+                        job = BACKGROUND_JOBS[job_number]
+                        if job["process"].poll() is not None:
+                            job["status"] = "Done"
+                            # Remove trailing " &" from command for done jobs
+                            if job["command"].endswith(" &"):
+                                job["command"] = job["command"][:-2]
+                    
+                    # Find current (most recent) and previous (second most recent) jobs
+                    # among the remaining jobs
                     max_job = max(sorted_jobs)
-                    # Find second highest job number if it exists
                     second_max = None
                     if len(sorted_jobs) > 1:
                         second_max = sorted_jobs[-2]
                     
+                    # Second pass: display jobs and collect completed ones for removal
+                    completed_jobs = []
                     for job_number in sorted_jobs:
                         job = BACKGROUND_JOBS[job_number]
                         # Determine marker: + for most recent, - for second most recent, space otherwise
@@ -300,10 +313,17 @@ def main():
                             marker = "-"
                         else:
                             marker = " "
-                        # Format: [N]X  Running                 command
+                        # Format: [N]X  Status                 command
                         # Status field is padded to 24 characters
                         status = job["status"].ljust(24)
                         print(f"[{job_number}]{marker}  {status}{job['command']}")
+                        # Mark completed jobs for removal after display
+                        if job["status"] == "Done":
+                            completed_jobs.append(job_number)
+                    
+                    # Remove completed jobs from the job table
+                    for job_number in completed_jobs:
+                        del BACKGROUND_JOBS[job_number]
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
@@ -334,6 +354,7 @@ def main():
                             proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
                             command_str = " ".join(parts) + " &"
                             BACKGROUND_JOBS[job_number] = {
+                                "process": proc,
                                 "pid": proc.pid,
                                 "command": command_str,
                                 "status": "Running"
