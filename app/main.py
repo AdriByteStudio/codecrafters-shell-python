@@ -1,5 +1,7 @@
 import os
+import pty
 import readline
+import select
 import subprocess
 import sys
 
@@ -440,6 +442,7 @@ def main():
 
                     # Track processes for cleanup
                     procs = []
+                    pty_master = None
 
                     for i, cmd_parts in enumerate(commands):
                         cmd_is_builtin = is_builtin(cmd_parts[0])
@@ -468,49 +471,87 @@ def main():
                             if not is_first:
                                 popen_kwargs["stdin"] = pipes[i - 1][0]
 
-                            # stdout
-                            if is_last:
-                                # Last command: capture output to display later
+                            # stdout/stderr for non-last commands
+                            if not is_last:
+                                popen_kwargs["stdout"] = pipes[i][1]
+                            elif is_last and redirect_file:
+                                # Last command with file redirect
                                 popen_kwargs["stdout"] = subprocess.PIPE
                             else:
-                                # Not last: stdout goes directly to pipe write end
-                                popen_kwargs["stdout"] = pipes[i][1]
-
-                            # stderr
-                            if stderr_redirect_file:
-                                popen_kwargs["stderr"] = subprocess.PIPE
+                                # Last command without redirect: use pty to avoid buffering
+                                pty_master, pty_slave = pty.openpty()
+                                popen_kwargs["stdout"] = pty_slave
+                                popen_kwargs["stderr"] = pty_slave
 
                             proc = subprocess.Popen(cmd_parts, **popen_kwargs)
                             procs.append(proc)
+
+                            # Close slave fd in parent (child has its own copy)
+                            if is_last and not redirect_file:
+                                os.close(pty_slave)
 
                     # Close all pipe fds in parent process
                     for read_fd, write_fd in pipes:
                         os.close(read_fd)
                         os.close(write_fd)
 
-                    # Collect output from the last command if it's external
+                    # Handle output from the last command
                     if procs:
                         last_proc = procs[-1]
-                        if last_proc.stdout:
-                            if redirect_file:
-                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                    while True:
-                                        chunk = last_proc.stdout.read(4096)
-                                        if not chunk:
-                                            break
-                                        stdout_f.write(chunk.decode())
-                            else:
+                        if redirect_file and last_proc.stdout:
+                            # File redirect: read from subprocess.PIPE and write to file
+                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
                                 while True:
                                     chunk = last_proc.stdout.read(4096)
                                     if not chunk:
                                         break
-                                    sys.stdout.buffer.write(chunk)
-                                sys.stdout.buffer.flush()
+                                    stdout_f.write(chunk.decode())
+                        elif not redirect_file and pty_master is not None:
+                            # Terminal output: read from pty and write to stdout
+                            # This forces line buffering since head thinks it's writing to a terminal
+                            while True:
+                                rlist, _, _ = select.select([pty_master], [], [], 0.1)
+                                if rlist:
+                                    try:
+                                        data = os.read(pty_master, 4096)
+                                        if not data:
+                                            break
+                                        sys.stdout.buffer.write(data)
+                                        sys.stdout.buffer.flush()
+                                    except OSError:
+                                        break
+                                else:
+                                    # Check if process is done
+                                    if last_proc.poll() is not None:
+                                        # Drain remaining data
+                                        while True:
+                                            rlist, _, _ = select.select([pty_master], [], [], 0)
+                                            if rlist:
+                                                try:
+                                                    data = os.read(pty_master, 4096)
+                                                    if not data:
+                                                        break
+                                                    sys.stdout.buffer.write(data)
+                                                    sys.stdout.buffer.flush()
+                                                except OSError:
+                                                    break
+                                            else:
+                                                break
+                                        break
+                            os.close(pty_master)
 
-                        if stderr_redirect_file:
-                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                stderr_data = last_proc.stderr.read() if last_proc.stderr else b""
-                                stderr_f.write(stderr_data.decode())
+                    # Kill other pipeline processes when the last one finishes
+                    # This prevents hanging when e.g. tail -f | head -n 5
+                    for proc in procs[:-1]:
+                        try:
+                            proc.terminate()
+                        except OSError:
+                            pass
+
+                    if procs and stderr_redirect_file:
+                        with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                            stderr_data = procs[-1].stderr.read() if procs[-1].stderr else b""
+                            stderr_f.write(stderr_data.decode())
 
                     # Wait for all external processes
                     for proc in procs:
