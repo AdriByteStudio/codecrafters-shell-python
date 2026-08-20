@@ -387,7 +387,54 @@ def main():
                     else:
                         print(output)
             else:
-                executable = find_executable(parts[0])
+                # Check for pipeline (|)
+                if "|" in parts:
+                    pipe_idx = parts.index("|")
+                    left_parts = parts[:pipe_idx]
+                    right_parts = parts[pipe_idx + 1:]
+
+                    if left_parts and right_parts:
+                        # Create a pipe
+                        # Run left command with stdout connected to pipe
+                        # Run right command with stdin connected to pipe
+                        left_proc = subprocess.Popen(
+                            left_parts,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        right_proc = subprocess.Popen(
+                            right_parts,
+                            stdin=left_proc.stdout,
+                            stdout=subprocess.PIPE if redirect_file else None,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        # Allow left_proc to receive SIGPIPE if right_proc closes stdin
+                        if left_proc.stdout:
+                            left_proc.stdout.close()
+
+                        # Handle output redirection for the right command
+                        if redirect_file:
+                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
+                                stdout_f.write(stdout_data.decode())
+                        else:
+                            # Let the right command's stdout go to the terminal
+                            if right_proc.stdout:
+                                sys.stdout.buffer.write(right_proc.stdout.read())
+                                sys.stdout.buffer.flush()
+
+                        # Handle stderr redirection
+                        if stderr_redirect_file:
+                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                stderr_f.write(stderr_data.decode())
+
+                        right_proc.wait()
+                        left_proc.wait()
+                    else:
+                        print("syntax error near unexpected token `|'")
+                else:
+                    executable = find_executable(parts[0])
                 if executable:
                     if background:
                         # Run in background
