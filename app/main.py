@@ -414,6 +414,96 @@ def main():
 
             if parts[0] == "exit":
                 break
+            elif "|" in parts:
+                # Pipeline handling (must be checked before builtins)
+                pipe_idx = parts.index("|")
+                left_parts = parts[:pipe_idx]
+                right_parts = parts[pipe_idx + 1:]
+
+                if left_parts and right_parts:
+                    read_fd, write_fd = os.pipe()
+
+                    left_is_builtin = is_builtin(left_parts[0])
+                    right_is_builtin = is_builtin(right_parts[0])
+
+                    if left_is_builtin and right_is_builtin:
+                        execute_builtin(left_parts, stdout_fd=write_fd)
+                        os.close(write_fd)
+                        execute_builtin(right_parts, stdin_fd=read_fd)
+                        os.close(read_fd)
+
+                    elif left_is_builtin:
+                        execute_builtin(left_parts, stdout_fd=write_fd)
+                        os.close(write_fd)
+                        right_proc = subprocess.Popen(
+                            right_parts,
+                            stdin=read_fd,
+                            stdout=subprocess.PIPE if redirect_file else None,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        os.close(read_fd)
+
+                        if redirect_file:
+                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
+                                stdout_f.write(stdout_data.decode())
+                        else:
+                            if right_proc.stdout:
+                                sys.stdout.buffer.write(right_proc.stdout.read())
+                                sys.stdout.buffer.flush()
+
+                        if stderr_redirect_file:
+                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                stderr_f.write(stderr_data.decode())
+
+                        right_proc.wait()
+
+                    elif right_is_builtin:
+                        left_proc = subprocess.Popen(
+                            left_parts,
+                            stdout=write_fd,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        os.close(write_fd)
+                        execute_builtin(right_parts, stdin_fd=read_fd)
+                        os.close(read_fd)
+                        left_proc.wait()
+
+                    else:
+                        left_proc = subprocess.Popen(
+                            left_parts,
+                            stdout=write_fd,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        os.close(write_fd)
+
+                        right_proc = subprocess.Popen(
+                            right_parts,
+                            stdin=read_fd,
+                            stdout=subprocess.PIPE if redirect_file else None,
+                            stderr=subprocess.PIPE if stderr_redirect_file else None
+                        )
+                        os.close(read_fd)
+
+                        if redirect_file:
+                            with open(redirect_file, "a" if append_mode else "w") as stdout_f:
+                                stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
+                                stdout_f.write(stdout_data.decode())
+                        else:
+                            if right_proc.stdout:
+                                sys.stdout.buffer.write(right_proc.stdout.read())
+                                sys.stdout.buffer.flush()
+
+                        if stderr_redirect_file:
+                            with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
+                                stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
+                                stderr_f.write(stderr_data.decode())
+
+                        right_proc.wait()
+                        left_proc.wait()
+                else:
+                    print("syntax error near unexpected token `|'")
             elif parts[0] == "echo":
                 output = " ".join(parts[1:])
                 if redirect_file:
@@ -482,163 +572,50 @@ def main():
                     else:
                         print(output)
             else:
-                # Check for pipeline (|)
-                if "|" in parts:
-                    pipe_idx = parts.index("|")
-                    left_parts = parts[:pipe_idx]
-                    right_parts = parts[pipe_idx + 1:]
-
-                    if left_parts and right_parts:
-                        # Create a pipe
-                        read_fd, write_fd = os.pipe()
-
-                        left_is_builtin = is_builtin(left_parts[0])
-                        right_is_builtin = is_builtin(right_parts[0])
-
-                        if left_is_builtin and right_is_builtin:
-                            # Both are builtins - handle with file descriptor redirection
-                            # Execute left builtin with stdout connected to pipe
-                            execute_builtin(left_parts, stdout_fd=write_fd)
-                            os.close(write_fd)
-
-                            # Execute right builtin with stdin connected to pipe
-                            execute_builtin(right_parts, stdin_fd=read_fd)
-                            os.close(read_fd)
-
-                        elif left_is_builtin:
-                            # Left is builtin, right is external
-                            # Execute left builtin with stdout connected to pipe
-                            execute_builtin(left_parts, stdout_fd=write_fd)
-                            os.close(write_fd)
-
-                            # Run right command with stdin connected to pipe
-                            right_proc = subprocess.Popen(
-                                right_parts,
-                                stdin=read_fd,
-                                stdout=subprocess.PIPE if redirect_file else None,
-                                stderr=subprocess.PIPE if stderr_redirect_file else None
-                            )
-                            os.close(read_fd)
-
-                            # Handle output redirection for the right command
-                            if redirect_file:
-                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                    stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
-                                    stdout_f.write(stdout_data.decode())
-                            else:
-                                # Let the right command's stdout go to the terminal
-                                if right_proc.stdout:
-                                    sys.stdout.buffer.write(right_proc.stdout.read())
-                                    sys.stdout.buffer.flush()
-
-                            # Handle stderr redirection
-                            if stderr_redirect_file:
-                                with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                    stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
-                                    stderr_f.write(stderr_data.decode())
-
-                            right_proc.wait()
-
-                        elif right_is_builtin:
-                            # Left is external, right is builtin
-                            # Run left command with stdout connected to pipe
-                            left_proc = subprocess.Popen(
-                                left_parts,
-                                stdout=write_fd,
-                                stderr=subprocess.PIPE if stderr_redirect_file else None
-                            )
-                            os.close(write_fd)
-
-                            # Execute right builtin with stdin connected to pipe
-                            execute_builtin(right_parts, stdin_fd=read_fd)
-                            os.close(read_fd)
-
-                            # Wait for left process to complete
-                            left_proc.wait()
-
+                # Single command execution (not a pipeline)
+                executable = find_executable(parts[0])
+                if executable:
+                    if background:
+                        # Run in background
+                        # Assign job number: recycle to 1 if table is empty, otherwise max + 1
+                        if BACKGROUND_JOBS:
+                            job_number = max(BACKGROUND_JOBS.keys()) + 1
                         else:
-                            # Both are external commands
-                            left_proc = subprocess.Popen(
-                                left_parts,
-                                stdout=write_fd,
-                                stderr=subprocess.PIPE if stderr_redirect_file else None
-                            )
-                            os.close(write_fd)
-
-                            right_proc = subprocess.Popen(
-                                right_parts,
-                                stdin=read_fd,
-                                stdout=subprocess.PIPE if redirect_file else None,
-                                stderr=subprocess.PIPE if stderr_redirect_file else None
-                            )
-                            os.close(read_fd)
-
-                            # Handle output redirection for the right command
-                            if redirect_file:
-                                with open(redirect_file, "a" if append_mode else "w") as stdout_f:
-                                    stdout_data = right_proc.stdout.read() if right_proc.stdout else b""
-                                    stdout_f.write(stdout_data.decode())
-                            else:
-                                # Let the right command's stdout go to the terminal
-                                if right_proc.stdout:
-                                    sys.stdout.buffer.write(right_proc.stdout.read())
-                                    sys.stdout.buffer.flush()
-
-                            # Handle stderr redirection
-                            if stderr_redirect_file:
-                                with open(stderr_redirect_file, "a" if stderr_append_mode else "w") as stderr_f:
-                                    stderr_data = right_proc.stderr.read() if right_proc.stderr else b""
-                                    stderr_f.write(stderr_data.decode())
-
-                            right_proc.wait()
-                            left_proc.wait()
+                            job_number = 1
+                        stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
+                        stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
+                        try:
+                            proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
+                            command_str = " ".join(parts) + " &"
+                            BACKGROUND_JOBS[job_number] = {
+                                "process": proc,
+                                "pid": proc.pid,
+                                "command": command_str,
+                                "status": "Running"
+                            }
+                            print(f"[{job_number}] {proc.pid}")
+                        except Exception as e:
+                            print(f"{parts[0]}: {e}")
+                            if stdout_f:
+                                stdout_f.close()
+                            if stderr_f:
+                                stderr_f.close()
                     else:
-                        print("syntax error near unexpected token `|'")
-                else:
-                    # Single command execution (not a pipeline)
-                    executable = find_executable(parts[0])
-                    if executable:
-                        if background:
-                            # Run in background
-                            # Assign job number: recycle to 1 if table is empty, otherwise max + 1
-                            if BACKGROUND_JOBS:
-                                job_number = max(BACKGROUND_JOBS.keys()) + 1
-                            else:
-                                job_number = 1
+                        # Run in foreground
+                        if redirect_file or stderr_redirect_file:
                             stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
                             stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                             try:
-                                proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
-                                command_str = " ".join(parts) + " &"
-                                BACKGROUND_JOBS[job_number] = {
-                                    "process": proc,
-                                    "pid": proc.pid,
-                                    "command": command_str,
-                                    "status": "Running"
-                                }
-                                print(f"[{job_number}] {proc.pid}")
-                            except Exception as e:
-                                print(f"{parts[0]}: {e}")
+                                subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
+                            finally:
                                 if stdout_f:
                                     stdout_f.close()
                                 if stderr_f:
                                     stderr_f.close()
                         else:
-                            # Run in foreground
-                            if redirect_file or stderr_redirect_file:
-                                stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
-                                stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
-                                try:
-                                    subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
-                                finally:
-                                    if stdout_f:
-                                        stdout_f.close()
-                                    if stderr_f:
-                                        stderr_f.close()
-                            else:
-                                subprocess.run(parts)
-                    else:
-                        print(f"{parts[0]}: command not found")
+                            subprocess.run(parts)
+                else:
+                    print(f"{parts[0]}: command not found")
         except EOFError:
             break
 
