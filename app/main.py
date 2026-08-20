@@ -15,20 +15,64 @@ JOB_COUNTER = 0
 
 
 def reap_background_jobs():
-    """Check for completed background jobs, display Done entries, and remove them."""
+    """Check for completed background jobs, display only Done entries, and remove them."""
     if not BACKGROUND_JOBS:
         return
 
     sorted_jobs = sorted(BACKGROUND_JOBS.keys())
 
     # Check for completed jobs and update their status
+    completed_jobs = []
     for job_number in sorted_jobs:
         job = BACKGROUND_JOBS[job_number]
         if job["process"].poll() is not None:
             job["status"] = "Done"
-            # Remove trailing " &" from command for done jobs
             if job["command"].endswith(" &"):
                 job["command"] = job["command"][:-2]
+            completed_jobs.append(job_number)
+
+    if not completed_jobs:
+        return
+
+    # Recalculate markers among all jobs (including ones about to be removed)
+    max_job = max(sorted_jobs)
+    second_max = None
+    if len(sorted_jobs) > 1:
+        second_max = sorted_jobs[-2]
+
+    # Display only completed (Done) jobs
+    for job_number in completed_jobs:
+        job = BACKGROUND_JOBS[job_number]
+        if job_number == max_job:
+            marker = "+"
+        elif job_number == second_max:
+            marker = "-"
+        else:
+            marker = " "
+        status = job["status"].ljust(24)
+        print(f"[{job_number}]{marker}  {status}{job['command']}")
+
+    # Remove completed jobs from the job table
+    for job_number in completed_jobs:
+        del BACKGROUND_JOBS[job_number]
+
+
+def display_jobs():
+    """Display all background jobs (used by the jobs builtin)."""
+    if not BACKGROUND_JOBS:
+        return
+
+    sorted_jobs = sorted(BACKGROUND_JOBS.keys())
+
+    # Check for completed jobs and update their status
+    completed_jobs = []
+    for job_number in sorted_jobs:
+        job = BACKGROUND_JOBS[job_number]
+        if job["process"].poll() is not None:
+            job["status"] = "Done"
+            if job["command"].endswith(" &"):
+                job["command"] = job["command"][:-2]
+            completed_jobs.append(job_number)
 
     # Find current (most recent) and previous (second most recent) jobs
     max_job = max(sorted_jobs)
@@ -36,27 +80,23 @@ def reap_background_jobs():
     if len(sorted_jobs) > 1:
         second_max = sorted_jobs[-2]
 
-    # Display jobs and collect completed ones for removal
-    completed_jobs = []
+    # Display all jobs and collect completed ones for removal
+    remove_after = []
     for job_number in sorted_jobs:
         job = BACKGROUND_JOBS[job_number]
-        # Determine marker: + for most recent, - for second most recent, space otherwise
         if job_number == max_job:
             marker = "+"
         elif job_number == second_max:
             marker = "-"
         else:
             marker = " "
-        # Format: [N]X  Status                 command
-        # Status field is padded to 24 characters
         status = job["status"].ljust(24)
         print(f"[{job_number}]{marker}  {status}{job['command']}")
-        # Mark completed jobs for removal after display
         if job["status"] == "Done":
-            completed_jobs.append(job_number)
+            remove_after.append(job_number)
 
     # Remove completed jobs from the job table
-    for job_number in completed_jobs:
+    for job_number in remove_after:
         del BACKGROUND_JOBS[job_number]
 
 
