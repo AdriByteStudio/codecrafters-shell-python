@@ -9,6 +9,10 @@ BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs"]
 # Store completion specifications: command_name -> script_path
 COMPLETIONS = {}
 
+# Background jobs tracking
+BACKGROUND_JOBS = {}
+JOB_COUNTER = 0
+
 
 def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, filenames, and registered completers."""
@@ -180,6 +184,14 @@ def main():
             if not parts:
                 continue
 
+            # Check for background execution (&)
+            background = False
+            if parts[-1] == "&":
+                background = True
+                parts = parts[:-1]
+                if not parts:
+                    continue
+
             # Check for output redirection
             redirect_file = None
             append_mode = False
@@ -291,18 +303,37 @@ def main():
             else:
                 executable = find_executable(parts[0])
                 if executable:
-                    if redirect_file or stderr_redirect_file:
+                    if background:
+                        # Run in background
+                        global JOB_COUNTER
+                        JOB_COUNTER += 1
+                        job_number = JOB_COUNTER
                         stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
                         stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                         try:
-                            subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
-                        finally:
+                            proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
+                            BACKGROUND_JOBS[job_number] = proc
+                            print(f"[{job_number}] {proc.pid}")
+                        except Exception as e:
+                            print(f"{parts[0]}: {e}")
                             if stdout_f:
                                 stdout_f.close()
                             if stderr_f:
                                 stderr_f.close()
                     else:
-                        subprocess.run(parts)
+                        # Run in foreground
+                        if redirect_file or stderr_redirect_file:
+                            stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
+                            stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
+                            try:
+                                subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
+                            finally:
+                                if stdout_f:
+                                    stdout_f.close()
+                                if stderr_f:
+                                    stderr_f.close()
+                        else:
+                            subprocess.run(parts)
                 else:
                     print(f"{parts[0]}: command not found")
         except EOFError:
