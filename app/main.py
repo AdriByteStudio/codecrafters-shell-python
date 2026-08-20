@@ -11,6 +11,9 @@ BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history"]
 # Command history
 HISTORY = []
 
+# Number of history entries already written to a history file (history -a/-w)
+HISTORY_SYNCED = 0
+
 # Store completion specifications: command_name -> script_path
 COMPLETIONS = {}
 
@@ -353,6 +356,8 @@ def parse_arguments(line):
 
 
 def main():
+    global HISTORY_SYNCED
+
     # Set up tab completion
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
@@ -577,12 +582,22 @@ def main():
                                     readline.add_history(line)
                     except OSError:
                         pass
+                elif len(parts) > 2 and parts[1] == "-a":
+                    # Append history entries not yet written to the file
+                    try:
+                        with open(parts[2], "a") as f:
+                            for cmd in HISTORY[HISTORY_SYNCED:]:
+                                f.write(cmd + "\n")
+                        HISTORY_SYNCED = len(HISTORY)
+                    except OSError:
+                        pass
                 elif len(parts) > 2 and parts[1] == "-w":
                     # Write in-memory history to file
                     try:
                         with open(parts[2], "w") as f:
                             for cmd in HISTORY:
                                 f.write(cmd + "\n")
+                        HISTORY_SYNCED = len(HISTORY)
                     except OSError:
                         pass
                 else:
