@@ -64,6 +64,7 @@ def main():
             redirect_file = None
             append_mode = False
             stderr_redirect_file = None
+            stderr_append_mode = False
             if ">>" in parts:
                 idx = parts.index(">>")
                 if idx + 1 < len(parts):
@@ -86,7 +87,13 @@ def main():
                 if idx + 1 < len(parts):
                     redirect_file = parts[idx + 1]
                     parts = parts[:idx]
-            if "2>" in parts:
+            if "2>>" in parts:
+                idx = parts.index("2>>")
+                if idx + 1 < len(parts):
+                    stderr_redirect_file = parts[idx + 1]
+                    stderr_append_mode = True
+                    parts = parts[:idx]
+            elif "2>" in parts:
                 idx = parts.index("2>")
                 if idx + 1 < len(parts):
                     stderr_redirect_file = parts[idx + 1]
@@ -143,7 +150,7 @@ def main():
                 if executable:
                     if redirect_file or stderr_redirect_file:
                         stdout_f = open(redirect_file, "a" if append_mode else "w") if redirect_file else None
-                        stderr_f = open(stderr_redirect_file, "w") if stderr_redirect_file else None
+                        stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                         try:
                             subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
                         finally:
