@@ -21,10 +21,24 @@ def complete(text, state):
                             matches.append(filename)
             except (OSError, PermissionError):
                 continue
-        complete.matches = matches
+        complete.matches = sorted(matches)
+        complete.text = text
     if state < len(complete.matches):
-        return complete.matches[state] + " "
+        # If unique match, complete it; otherwise return None to trigger display
+        if len(complete.matches) == 1:
+            return complete.matches[state] + " "
+        elif state == 0:
+            # Return None to let readline handle multiple matches
+            return None
     return None
+
+
+def display_matches(substitution, matches, longest_match_length):
+    """Custom display function for multiple matches."""
+    print()  # New line before matches
+    print("  ".join(matches))  # Print matches separated by two spaces
+    sys.stdout.write(f"$ {readline.get_line_buffer()}")  # Re-display prompt and input
+    sys.stdout.flush()
 
 
 def find_executable(name):
@@ -78,6 +92,7 @@ def main():
     # Set up tab completion
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
+    readline.set_completion_display_matches_hook(display_matches)
 
     while True:
         try:
