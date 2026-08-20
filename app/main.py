@@ -577,8 +577,16 @@ def main():
                                     readline.add_history(line)
                     except OSError:
                         pass
+                elif len(parts) > 2 and parts[1] == "-w":
+                    # Write in-memory history to file
+                    try:
+                        with open(parts[2], "w") as f:
+                            for cmd in HISTORY:
+                                f.write(cmd + "\n")
+                    except OSError:
+                        pass
                 else:
-                    n = int(parts[1]) if len(parts) > 1 else None
+                    n = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
                     entries = HISTORY[-n:] if n else HISTORY
                     output_lines = []
                     for idx, cmd in enumerate(entries, len(HISTORY) - len(entries) + 1):
