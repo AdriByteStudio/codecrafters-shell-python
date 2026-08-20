@@ -10,7 +10,7 @@ BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs"]
 COMPLETIONS = {}
 
 # Background jobs tracking
-BACKGROUND_JOBS = {}
+BACKGROUND_JOBS = {}  # job_number -> {"pid": int, "command": str, "status": str}
 JOB_COUNTER = 0
 
 
@@ -283,7 +283,12 @@ def main():
                     cmd_name = parts[3]
                     COMPLETIONS[cmd_name] = script_path
             elif parts[0] == "jobs":
-                pass
+                for job_number in sorted(BACKGROUND_JOBS.keys()):
+                    job = BACKGROUND_JOBS[job_number]
+                    # Format: [N]+  Running                 command
+                    # Status field is padded to 24 characters
+                    status = job["status"].ljust(24)
+                    print(f"[{job_number}]+  {status}{job['command']}")
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
@@ -312,7 +317,12 @@ def main():
                         stderr_f = open(stderr_redirect_file, "a" if stderr_append_mode else "w") if stderr_redirect_file else None
                         try:
                             proc = subprocess.Popen(parts, stdout=stdout_f, stderr=stderr_f)
-                            BACKGROUND_JOBS[job_number] = proc
+                            command_str = " ".join(parts) + " &"
+                            BACKGROUND_JOBS[job_number] = {
+                                "pid": proc.pid,
+                                "command": command_str,
+                                "status": "Running"
+                            }
                             print(f"[{job_number}] {proc.pid}")
                         except Exception as e:
                             print(f"{parts[0]}: {e}")
