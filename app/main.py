@@ -14,6 +14,52 @@ BACKGROUND_JOBS = {}  # job_number -> {"pid": int, "command": str, "status": str
 JOB_COUNTER = 0
 
 
+def reap_background_jobs():
+    """Check for completed background jobs, display Done entries, and remove them."""
+    if not BACKGROUND_JOBS:
+        return
+
+    sorted_jobs = sorted(BACKGROUND_JOBS.keys())
+
+    # Check for completed jobs and update their status
+    for job_number in sorted_jobs:
+        job = BACKGROUND_JOBS[job_number]
+        if job["process"].poll() is not None:
+            job["status"] = "Done"
+            # Remove trailing " &" from command for done jobs
+            if job["command"].endswith(" &"):
+                job["command"] = job["command"][:-2]
+
+    # Find current (most recent) and previous (second most recent) jobs
+    max_job = max(sorted_jobs)
+    second_max = None
+    if len(sorted_jobs) > 1:
+        second_max = sorted_jobs[-2]
+
+    # Display jobs and collect completed ones for removal
+    completed_jobs = []
+    for job_number in sorted_jobs:
+        job = BACKGROUND_JOBS[job_number]
+        # Determine marker: + for most recent, - for second most recent, space otherwise
+        if job_number == max_job:
+            marker = "+"
+        elif job_number == second_max:
+            marker = "-"
+        else:
+            marker = " "
+        # Format: [N]X  Status                 command
+        # Status field is padded to 24 characters
+        status = job["status"].ljust(24)
+        print(f"[{job_number}]{marker}  {status}{job['command']}")
+        # Mark completed jobs for removal after display
+        if job["status"] == "Done":
+            completed_jobs.append(job_number)
+
+    # Remove completed jobs from the job table
+    for job_number in completed_jobs:
+        del BACKGROUND_JOBS[job_number]
+
+
 def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, filenames, and registered completers."""
     if state == 0:
@@ -177,6 +223,7 @@ def main():
 
     while True:
         try:
+            reap_background_jobs()
             sys.stdout.write("$ ")
             sys.stdout.flush()
             command = input()
@@ -283,47 +330,7 @@ def main():
                     cmd_name = parts[3]
                     COMPLETIONS[cmd_name] = script_path
             elif parts[0] == "jobs":
-                if BACKGROUND_JOBS:
-                    sorted_jobs = sorted(BACKGROUND_JOBS.keys())
-                    
-                    # First pass: check for completed jobs and update their status
-                    for job_number in sorted_jobs:
-                        job = BACKGROUND_JOBS[job_number]
-                        if job["process"].poll() is not None:
-                            job["status"] = "Done"
-                            # Remove trailing " &" from command for done jobs
-                            if job["command"].endswith(" &"):
-                                job["command"] = job["command"][:-2]
-                    
-                    # Find current (most recent) and previous (second most recent) jobs
-                    # among the remaining jobs
-                    max_job = max(sorted_jobs)
-                    second_max = None
-                    if len(sorted_jobs) > 1:
-                        second_max = sorted_jobs[-2]
-                    
-                    # Second pass: display jobs and collect completed ones for removal
-                    completed_jobs = []
-                    for job_number in sorted_jobs:
-                        job = BACKGROUND_JOBS[job_number]
-                        # Determine marker: + for most recent, - for second most recent, space otherwise
-                        if job_number == max_job:
-                            marker = "+"
-                        elif job_number == second_max:
-                            marker = "-"
-                        else:
-                            marker = " "
-                        # Format: [N]X  Status                 command
-                        # Status field is padded to 24 characters
-                        status = job["status"].ljust(24)
-                        print(f"[{job_number}]{marker}  {status}{job['command']}")
-                        # Mark completed jobs for removal after display
-                        if job["status"] == "Done":
-                            completed_jobs.append(job_number)
-                    
-                    # Remove completed jobs from the job table
-                    for job_number in completed_jobs:
-                        del BACKGROUND_JOBS[job_number]
+                reap_background_jobs()
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
