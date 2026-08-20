@@ -26,9 +26,13 @@ def complete(text, state):
             # Check if a completer is registered for this command
             if cmd_name in COMPLETIONS:
                 completer_path = COMPLETIONS[cmd_name]
+                # Get the word being completed (text)
+                word_being_completed = text
+                # Get the previous word (empty string if there's no preceding word)
+                prev_word = parts[-2] if len(parts) > 1 else ""
                 try:
                     result = subprocess.run(
-                        [completer_path],
+                        [completer_path, cmd_name, word_being_completed, prev_word],
                         capture_output=True,
                         text=True,
                         timeout=5
