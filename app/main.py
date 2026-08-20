@@ -363,9 +363,7 @@ def main():
     while True:
         try:
             reap_background_jobs()
-            sys.stdout.write("$ ")
-            sys.stdout.flush()
-            command = input()
+            command = input("$ ")
             parts = parse_arguments(command)
             if not parts:
                 continue
