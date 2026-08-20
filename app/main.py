@@ -283,12 +283,27 @@ def main():
                     cmd_name = parts[3]
                     COMPLETIONS[cmd_name] = script_path
             elif parts[0] == "jobs":
-                for job_number in sorted(BACKGROUND_JOBS.keys()):
-                    job = BACKGROUND_JOBS[job_number]
-                    # Format: [N]+  Running                 command
-                    # Status field is padded to 24 characters
-                    status = job["status"].ljust(24)
-                    print(f"[{job_number}]+  {status}{job['command']}")
+                if BACKGROUND_JOBS:
+                    sorted_jobs = sorted(BACKGROUND_JOBS.keys())
+                    max_job = max(sorted_jobs)
+                    # Find second highest job number if it exists
+                    second_max = None
+                    if len(sorted_jobs) > 1:
+                        second_max = sorted_jobs[-2]
+                    
+                    for job_number in sorted_jobs:
+                        job = BACKGROUND_JOBS[job_number]
+                        # Determine marker: + for most recent, - for second most recent, space otherwise
+                        if job_number == max_job:
+                            marker = "+"
+                        elif job_number == second_max:
+                            marker = "-"
+                        else:
+                            marker = " "
+                        # Format: [N]X  Running                 command
+                        # Status field is padded to 24 characters
+                        status = job["status"].ljust(24)
+                        print(f"[{job_number}]{marker}  {status}{job['command']}")
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
