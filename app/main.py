@@ -338,9 +338,15 @@ def find_executable(name):
 
 
 def parse_arguments(line):
-    """Parse command line arguments, handling single and double quotes."""
+    """Parse command line arguments, handling single and double quotes.
+
+    A word made up solely of an unquoted expansion that resolves to an
+    empty string is dropped entirely (no empty argument is produced).
+    Quoted words always produce an argument, even an empty one.
+    """
     args = []
     current = []
+    word_started = False  # any syntax (chars/quotes) seen for current word
     in_single_quote = False
     in_double_quote = False
     i = 0
@@ -351,6 +357,7 @@ def parse_arguments(line):
             i += 1
             if i < len(line):
                 current.append(line[i])
+                word_started = True
         elif char == "\\" and in_double_quote:
             # Backslash inside double quotes - only escapes special chars
             i += 1
@@ -359,6 +366,7 @@ def parse_arguments(line):
             elif i < len(line):
                 current.append('\\')
                 current.append(line[i])
+            word_started = True
         elif char == "$" and not in_single_quote:
             # Parameter expansion: $NAME or ${NAME} (not inside single quotes)
             j = i + 1
@@ -377,23 +385,35 @@ def parse_arguments(line):
                     name = line[j:k]
                     end = k - 1
             if name is not None:
-                current.append(resolve_variable(name))
+                value = resolve_variable(name)
+                # An unquoted expansion to empty does not start a word;
+                # a quoted one still produces an (empty) argument.
+                if value or in_single_quote or in_double_quote:
+                    word_started = True
+                current.append(value)
                 i = end
             else:
                 current.append(char)
+                word_started = True
         elif char == "'" and not in_double_quote:
             in_single_quote = not in_single_quote
+            word_started = True
         elif char == '"' and not in_single_quote:
             in_double_quote = not in_double_quote
+            word_started = True
         elif char == " " and not in_single_quote and not in_double_quote:
-            if current:
-                args.append("".join(current))
-                current = []
+            word = "".join(current)
+            if word_started or word:
+                args.append(word)
+            current = []
+            word_started = False
         else:
             current.append(char)
+            word_started = True
         i += 1
-    if current:
-        args.append("".join(current))
+    word = "".join(current)
+    if word_started or word:
+        args.append(word)
     return args
 
 
