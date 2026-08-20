@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 # Builtin commands for tab completion
-BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete"]
+BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs"]
 
 # Store completion specifications: command_name -> script_path
 COMPLETIONS = {}
@@ -270,9 +270,11 @@ def main():
                     script_path = parts[2]
                     cmd_name = parts[3]
                     COMPLETIONS[cmd_name] = script_path
+            elif parts[0] == "jobs":
+                pass
             elif parts[0] == "type":
                 output = None
-                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete"):
+                if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete", "jobs"):
                     output = f"{parts[1]} is a shell builtin"
                 elif len(parts) > 1:
                     executable = find_executable(parts[1])
