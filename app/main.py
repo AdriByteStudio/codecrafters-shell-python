@@ -6,7 +6,10 @@ import subprocess
 import sys
 
 # Builtin commands for tab completion
-BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs"]
+BUILTINS = ["echo", "exit", "type", "pwd", "cd", "complete", "jobs", "history"]
+
+# Command history
+HISTORY = []
 
 # Store completion specifications: command_name -> script_path
 COMPLETIONS = {}
@@ -367,6 +370,9 @@ def main():
             if not parts:
                 continue
 
+            # Record command in history
+            HISTORY.append(command)
+
             # Check for background execution (&)
             background = False
             if parts[-1] == "&":
@@ -556,6 +562,19 @@ def main():
                     # Wait for all external processes
                     for proc in procs:
                         proc.wait()
+            elif parts[0] == "history":
+                output_lines = []
+                for idx, cmd in enumerate(HISTORY, 1):
+                    output_lines.append(f"    {idx}  {cmd}")
+                output = "\n".join(output_lines)
+                if redirect_file:
+                    with open(redirect_file, "a" if append_mode else "w") as f:
+                        f.write(output + "\n" if output else "")
+                else:
+                    if output:
+                        print(output)
+                if stderr_redirect_file:
+                    open(stderr_redirect_file, "w").close()
             elif parts[0] == "echo":
                 output = " ".join(parts[1:])
                 if redirect_file:
