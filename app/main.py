@@ -62,6 +62,7 @@ def main():
 
             # Check for output redirection
             redirect_file = None
+            stderr_redirect_file = None
             if ">" in parts:
                 idx = parts.index(">")
                 if idx + 1 < len(parts):
@@ -71,6 +72,11 @@ def main():
                 idx = parts.index("1>")
                 if idx + 1 < len(parts):
                     redirect_file = parts[idx + 1]
+                    parts = parts[:idx]
+            if "2>" in parts:
+                idx = parts.index("2>")
+                if idx + 1 < len(parts):
+                    stderr_redirect_file = parts[idx + 1]
                     parts = parts[:idx]
 
             if parts[0] == "exit":
@@ -117,9 +123,16 @@ def main():
             else:
                 executable = find_executable(parts[0])
                 if executable:
-                    if redirect_file:
-                        with open(redirect_file, "w") as f:
-                            subprocess.run(parts, stdout=f)
+                    if redirect_file or stderr_redirect_file:
+                        stdout_f = open(redirect_file, "w") if redirect_file else None
+                        stderr_f = open(stderr_redirect_file, "w") if stderr_redirect_file else None
+                        try:
+                            subprocess.run(parts, stdout=stdout_f, stderr=stderr_f)
+                        finally:
+                            if stdout_f:
+                                stdout_f.close()
+                            if stderr_f:
+                                stderr_f.close()
                     else:
                         subprocess.run(parts)
                 else:
