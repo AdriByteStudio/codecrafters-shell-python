@@ -11,48 +11,74 @@ COMPLETIONS = {}
 
 
 def complete(text, state):
-    """Tab completion function for builtin commands, PATH executables, and filenames."""
+    """Tab completion function for builtin commands, PATH executables, filenames, and registered completers."""
     if state == 0:
         matches = []
-        # Determine if we're in argument position (after a command + space)
         line_buffer = readline.get_line_buffer()
-        in_argument_position = len(line_buffer.split()) > 1 or line_buffer.endswith(" ")
 
-        # Add filename/directory matches (current directory or nested paths)
-        if "/" in text:
-            # Nested path: split at last "/" to get directory and prefix
-            last_slash = text.rfind("/")
-            dir_part = text[:last_slash + 1]  # includes the "/"
-            prefix = text[last_slash + 1:]
-            try:
-                for entry in os.listdir(dir_part):
-                    if entry.startswith(prefix):
-                        full_path = dir_part + entry
-                        is_dir = os.path.isdir(full_path)
-                        matches.append((full_path, is_dir))
-            except OSError:
-                pass
-        else:
-            try:
-                for filename in os.listdir("."):
-                    if filename.startswith(text):
-                        is_dir = os.path.isdir(filename)
-                        matches.append((filename, is_dir))
-            except OSError:
-                pass
-        # Only offer builtin/executable matches in command position
-        if not in_argument_position:
-            for b in BUILTINS:
-                if b.startswith(text) and b not in [m[0] for m in matches]:
-                    matches.append((b, False))
-            for directory in os.environ.get("PATH", "").split(os.pathsep):
+        # Check if we're in argument position (after a command + space)
+        parts = line_buffer.split()
+        in_argument_position = len(parts) > 1 or line_buffer.endswith(" ")
+
+        if in_argument_position and parts:
+            # Get the command name (first token)
+            cmd_name = parts[0]
+            # Check if a completer is registered for this command
+            if cmd_name in COMPLETIONS:
+                completer_path = COMPLETIONS[cmd_name]
                 try:
-                    for filename in os.listdir(directory):
-                        if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
-                            if filename not in [m[0] for m in matches]:
-                                matches.append((filename, False))
-                except (OSError, PermissionError):
-                    continue
+                    result = subprocess.run(
+                        [completer_path],
+                        capture_output=True,
+                        text=True,
+                        timeout=5
+                    )
+                    if result.returncode == 0 and result.stdout.strip():
+                        # Each line of output is a completion candidate
+                        for line in result.stdout.strip().split("\n"):
+                            candidate = line.strip()
+                            if candidate:
+                                matches.append((candidate, False))
+                except (subprocess.TimeoutExpired, OSError, PermissionError):
+                    pass
+
+        if not matches:
+            # Add filename/directory matches (current directory or nested paths)
+            if "/" in text:
+                # Nested path: split at last "/" to get directory and prefix
+                last_slash = text.rfind("/")
+                dir_part = text[:last_slash + 1]  # includes the "/"
+                prefix = text[last_slash + 1:]
+                try:
+                    for entry in os.listdir(dir_part):
+                        if entry.startswith(prefix):
+                            full_path = dir_part + entry
+                            is_dir = os.path.isdir(full_path)
+                            matches.append((full_path, is_dir))
+                except OSError:
+                    pass
+            else:
+                try:
+                    for filename in os.listdir("."):
+                        if filename.startswith(text):
+                            is_dir = os.path.isdir(filename)
+                            matches.append((filename, is_dir))
+                except OSError:
+                    pass
+            # Only offer builtin/executable matches in command position
+            if not in_argument_position:
+                for b in BUILTINS:
+                    if b.startswith(text) and b not in [m[0] for m in matches]:
+                        matches.append((b, False))
+                for directory in os.environ.get("PATH", "").split(os.pathsep):
+                    try:
+                        for filename in os.listdir(directory):
+                            if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
+                                if filename not in [m[0] for m in matches]:
+                                    matches.append((filename, False))
+                    except (OSError, PermissionError):
+                        continue
+
         complete.matches = sorted(matches, key=lambda x: x[0])
     if state < len(complete.matches):
         match, is_dir = complete.matches[state]
