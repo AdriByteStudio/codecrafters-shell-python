@@ -11,7 +11,7 @@ def complete(text, state):
     """Tab completion function for builtin commands, PATH executables, and filenames."""
     if state == 0:
         matches = []
-        # Add filename matches (current directory or nested paths)
+        # Add filename/directory matches (current directory or nested paths)
         if "/" in text:
             # Nested path: split at last "/" to get directory and prefix
             last_slash = text.rfind("/")
@@ -20,37 +20,38 @@ def complete(text, state):
             try:
                 for entry in os.listdir(dir_part):
                     if entry.startswith(prefix):
-                        matches.append(dir_part + entry)
+                        full_path = dir_part + entry
+                        is_dir = os.path.isdir(full_path)
+                        matches.append((full_path, is_dir))
             except OSError:
                 pass
         else:
             try:
                 for filename in os.listdir("."):
                     if filename.startswith(text):
-                        matches.append(filename)
+                        is_dir = os.path.isdir(filename)
+                        matches.append((filename, is_dir))
             except OSError:
                 pass
         # Add builtin matches
         for b in BUILTINS:
-            if b.startswith(text) and b not in matches:
-                matches.append(b)
+            if b.startswith(text) and b not in [m[0] for m in matches]:
+                matches.append((b, False))
         # Add executable matches from PATH
         for directory in os.environ.get("PATH", "").split(os.pathsep):
             try:
                 for filename in os.listdir(directory):
                     if filename.startswith(text) and os.access(os.path.join(directory, filename), os.X_OK):
-                        if filename not in matches:
-                            matches.append(filename)
+                        if filename not in [m[0] for m in matches]:
+                            matches.append((filename, False))
             except (OSError, PermissionError):
                 continue
-        complete.matches = sorted(matches)
+        complete.matches = sorted(matches, key=lambda x: x[0])
     if state < len(complete.matches):
-        match = complete.matches[state]
-        # For single matches, append a space directly in the completer
-        # to ensure trailing space in output (readline's set_completion_append_character
-        # may not work reliably across all environments)
+        match, is_dir = complete.matches[state]
+        # Single match: append "/" for directories, " " for files
         if len(complete.matches) == 1:
-            return match + " "
+            return match + "/" if is_dir else match + " "
         return match
     return None
 
