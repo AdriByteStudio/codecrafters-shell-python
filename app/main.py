@@ -743,6 +743,16 @@ def main():
         except EOFError:
             break
 
+    # Save history to HISTFILE on exit
+    histfile = os.environ.get("HISTFILE")
+    if histfile:
+        try:
+            with open(histfile, "w") as f:
+                for cmd in HISTORY:
+                    f.write(cmd + "\n")
+        except OSError:
+            pass
+
 
 if __name__ == "__main__":
     main()
