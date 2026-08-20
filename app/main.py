@@ -23,7 +23,13 @@ def complete(text, state):
                 continue
         complete.matches = sorted(matches)
     if state < len(complete.matches):
-        return complete.matches[state]
+        match = complete.matches[state]
+        # For single matches, append a space directly in the completer
+        # to ensure trailing space in output (readline's set_completion_append_character
+        # may not work reliably across all environments)
+        if len(complete.matches) == 1:
+            return match + " "
+        return match
     return None
 
 
@@ -89,11 +95,7 @@ def main():
     # Set up tab completion
     readline.set_completer(complete)
     readline.parse_and_bind("tab: complete")
-    # Ensure a space is appended after single-match completion
-    try:
-        readline.set_completion_append_character(' ')
-    except AttributeError:
-        pass
+    readline.set_completion_display_matches_hook(display_matches)
 
     while True:
         try:
