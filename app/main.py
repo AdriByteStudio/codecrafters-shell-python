@@ -211,6 +211,15 @@ def main():
                         os.chdir(target)
                     else:
                         print(f"cd: {target}: No such file or directory")
+            elif parts[0] == "complete":
+                if len(parts) > 2 and parts[1] == "-p":
+                    cmd_name = parts[2]
+                    output = f"complete: {cmd_name}: no completion specification"
+                    if redirect_file:
+                        with open(redirect_file, "a" if append_mode else "w") as f:
+                            f.write(output + "\n")
+                    else:
+                        print(output)
             elif parts[0] == "type":
                 output = None
                 if len(parts) > 1 and parts[1] in ("echo", "exit", "type", "pwd", "cd", "complete"):
