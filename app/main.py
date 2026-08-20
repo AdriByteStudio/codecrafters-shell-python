@@ -566,20 +566,32 @@ def main():
                     for proc in procs:
                         proc.wait()
             elif parts[0] == "history":
-                n = int(parts[1]) if len(parts) > 1 else None
-                entries = HISTORY[-n:] if n else HISTORY
-                output_lines = []
-                for idx, cmd in enumerate(entries, len(HISTORY) - len(entries) + 1):
-                    output_lines.append(f"    {idx}  {cmd}")
-                output = "\n".join(output_lines)
-                if redirect_file:
-                    with open(redirect_file, "a" if append_mode else "w") as f:
-                        f.write(output + "\n" if output else "")
+                if len(parts) > 2 and parts[1] == "-r":
+                    # Read history from file and append to in-memory history
+                    try:
+                        with open(parts[2]) as f:
+                            for line in f:
+                                line = line.rstrip("\n")
+                                if line:
+                                    HISTORY.append(line)
+                                    readline.add_history(line)
+                    except OSError:
+                        pass
                 else:
-                    if output:
-                        print(output)
-                if stderr_redirect_file:
-                    open(stderr_redirect_file, "w").close()
+                    n = int(parts[1]) if len(parts) > 1 else None
+                    entries = HISTORY[-n:] if n else HISTORY
+                    output_lines = []
+                    for idx, cmd in enumerate(entries, len(HISTORY) - len(entries) + 1):
+                        output_lines.append(f"    {idx}  {cmd}")
+                    output = "\n".join(output_lines)
+                    if redirect_file:
+                        with open(redirect_file, "a" if append_mode else "w") as f:
+                            f.write(output + "\n" if output else "")
+                    else:
+                        if output:
+                            print(output)
+                    if stderr_redirect_file:
+                        open(stderr_redirect_file, "w").close()
             elif parts[0] == "echo":
                 output = " ".join(parts[1:])
                 if redirect_file:
